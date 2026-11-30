@@ -61,6 +61,12 @@ body{margin:0;padding:28px 20px 60px;background:var(--color-bg);font-family:var(
 .zn-filters label.zn-check{flex-direction:row}
 .zn-check{display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-size:var(--cds-font-size-body);color:var(--color-fg)}
 .zn-check input{accent-color:var(--color-fg);margin:0;width:16px;height:16px}
+.zn-types td{white-space:normal;vertical-align:middle;padding:10px 8px}
+.zn-types .zn-name{font-weight:var(--cds-font-weight-medium);font-size:var(--cds-font-size-body);white-space:nowrap}
+.zn-types .zn-desc{min-width:260px;max-width:400px;line-height:1.45;color:var(--color-fg-muted)}
+.zn-types .zn-sw{display:inline-block;width:32px;height:18px;border-radius:5px;vertical-align:middle;margin-right:8px}
+.zn-leg2{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border-line);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);align-items:center}
+.zn-leg2 span{display:inline-flex;align-items:center;gap:6px}
 .zn details{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);line-height:1.5}
 .zn summary{cursor:pointer;color:var(--color-fg)}
 </style>
@@ -79,10 +85,10 @@ body{margin:0;padding:28px 20px 60px;background:var(--color-bg);font-family:var(
 
 <section id='categorie'><h2>Categorie di zona</h2>
 <p class='zn-note'>Ogni zona è classificata da come i suoi gruppi si distribuiscono sul territorio, con una soglia di distanza eps di <b data-draw='num' data-fmt='d2' data-source='kpi' data-field='eps_km' data-row='0'>—</b> km.</p>
-<div class='zn-grid'>
-<div class='zn-box'><h3>Quante zone per categoria</h3><div data-draw='catbars'>—</div></div>
-<div class='zn-box'><h3>Come si assegna la categoria</h3><div data-draw='rules'>—</div></div>
-</div>
+<div class='zn-box' style='margin-top:var(--cds-gap-md)'><h3>Le tipologie di zona, dalla più alla meno frequente</h3><div class='zn-scroll'>
+<table class='zn-t zn-types'><thead><tr><th>Tipologia zona</th><th>Descrizione</th><th>Disegno topologico</th><th class='zn-n'>Zone</th><th class='zn-n'>%</th><th>Colore</th></tr></thead><tbody data-draw='tipotab'></tbody></table></div>
+<div data-draw='tipoleg' class='zn-leg2'></div>
+<p class='zn-note'>I disegni sono schemi, non mappe in scala. Ogni punto è un gruppo; il cerchio tratteggiato è il raggio eps (circa <b data-draw='num' data-fmt='d1' data-source='kpi' data-field='eps_km' data-row='0'>—</b> km): due gruppi più vicini di eps sono «vicini». Le regole si applicano in quest'ordine: non valutabile, frammentata, dispersa, policentrica, compatta, monocentrica.</p></div>
 <div class='zn-box' style='margin-top:var(--cds-gap-md)'><h3>Dimensioni e solidità per categoria</h3><div class='zn-scroll'>
 <table class='zn-t' data-source='categorie' data-row-key='categoria'><thead><tr><th data-field='categoria'>Categoria</th><th class='zn-n' data-field='n_zone' data-fmt='int'>Zone</th><th class='zn-n' data-field='quota_pct' data-fmt='d1'>% zone</th><th class='zn-n' data-field='gruppi_tot' data-fmt='int'>Gruppi</th><th class='zn-n' data-field='gruppi_med' data-fmt='d1'>Gruppi/zona (mediana)</th><th class='zn-n' data-field='diam_med' data-fmt='d1'>Diametro mediano (km)</th><th class='zn-n' data-field='p90_med' data-fmt='d1'>Dist. dal gruppo centrale, 90° perc. (km)</th><th class='zn-n' data-field='isolati_med' data-fmt='d1'>Isolati mediani (%)</th><th class='zn-n' data-field='sensibili' data-fmt='int'>Sensibili a eps ±10%</th><th class='zn-n' data-field='affid_bassa' data-fmt='int'>Affidabilità bassa</th></tr></thead><tbody data-draw='tbl'></tbody></table></div>
 <p class='zn-note'>Sensibili a eps: zone la cui categoria cambia aumentando o riducendo eps del 10%. Più sono numerose, più il confine tra categorie è instabile.</p></div>
@@ -293,29 +299,44 @@ dash.draw('legend',el=>{
   el.replaceChildren(...CATS.map(c=>{const s=document.createElement('span');s.className='zn-leg';const i=document.createElement('i');i.style.background=color(c);s.append(i,LAB[c]);return s;}));
 });
 
-dash.draw('catbars',el=>{
-  const g=dash.data('categorie');const max=d3.max(g.data,r=>r.n_zone)||1;
-  el.replaceChildren(...g.data.map(r=>{
-    const row=document.createElement('div');row.className='zn-bar';
-    const l=document.createElement('span');l.textContent=LAB[r.categoria]||r.categoria;
-    const tr=document.createElement('div');tr.className='zn-track';
-    const f=document.createElement('div');f.className='zn-fill';f.style.width=(r.n_zone/max*100)+'%';f.style.background=color(r.categoria);tr.append(f);
-    const c=document.createElement('span');c.className='zn-c';
-    const n=document.createElement('b');n.textContent=FMT.int(r.n_zone);
-    const p=document.createElement('span');p.textContent=FMT.d1(r.quota_pct);
-    c.append(n,' · ',p,' %');row.append(l,tr,c);return row;
+const DESC={
+  monocentrica:`C'è un nucleo di gruppi vicini che prevale sugli altri, con altri gruppi sparsi attorno. Il centro è chiaro, ma non tutti i gruppi gli stanno vicini.`,
+  compatta:`Quasi tutti i gruppi (almeno 8 su 10) stanno raccolti attorno a un unico centro, entro la distanza soglia da esso. La zona è un blocco unico, con pochissimi gruppi fuori.`,
+  policentrica:`I gruppi si dividono in più nuclei e nessuno prevale sugli altri. La zona ha più di un centro.`,
+  frammentata:`Almeno un gruppo su tre è isolato, cioè non ha altri gruppi vicini. La zona è fatta più di gruppi sparsi che di nuclei.`,
+  dispersa:`Meno della metà dei gruppi fa parte di un nucleo, ma meno di uno su tre è isolato: i più hanno un solo vicino e non si raggruppano.`,
+  non_valutabile:`Mancano dati per classificarla: meno di 5 gruppi analizzati oppure coordinate disponibili per meno del 70% dei gruppi.`
+};
+const RING=c=>`fill="${c}" fill-opacity=".08" stroke="${c}" stroke-opacity=".75" stroke-dasharray="4 3" stroke-width="1.2"`;
+const dots=(c,pts,r=4.5)=>pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${c}"/>`).join('');
+const ctr=(c,x,y)=>`<circle cx="${x}" cy="${y}" r="6" fill="${c}"/><circle cx="${x}" cy="${y}" r="10" fill="none" stroke="${c}" stroke-width="1.2"/>`;
+const hollow=(c,pts)=>pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="none" stroke="${c}" stroke-width="1.8"/>`).join('');
+const link=(c,d)=>`<path d="${d}" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="1.5"/>`;
+const SCHEMA={
+  compatta:c=>`<circle cx="85" cy="55" r="29" ${RING(c)}/>`+dots(c,[[67,48],[77,37],[91,35],[103,44],[105,59],[98,72],[83,75],[69,68],[62,59],[93,50]])+ctr(c,85,55),
+  monocentrica:c=>`<circle cx="45" cy="55" r="29" ${RING(c)}/>`+link(c,'M63 53L88 51L112 57L136 50')+dots(c,[[28,49],[39,38],[53,41],[63,53],[57,68],[37,71],[25,61],[88,51],[112,57],[136,50]])+ctr(c,45,55),
+  policentrica:c=>`<path d="M8 30L48 8L142 8L164 40L112 104L54 104L12 72Z" fill="${c}" fill-opacity=".06" stroke="${c}" stroke-opacity=".4" stroke-dasharray="4 3" stroke-linejoin="round"/><circle cx="40" cy="40" r="27" ${RING(c)}/><circle cx="122" cy="36" r="27" ${RING(c)}/><circle cx="82" cy="82" r="24" ${RING(c)}/>`+dots(c,[[28,30],[50,28],[52,48],[30,52],[110,26],[134,24],[136,46],[112,48],[68,74],[96,72],[98,92],[68,92]])+ctr(c,40,40)+ctr(c,122,36)+ctr(c,82,82),
+  frammentata:c=>[[24,26],[62,18],[118,22],[150,40],[28,80],[70,92],[144,92]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="28" fill="none" stroke="${c}" stroke-opacity=".4" stroke-dasharray="4 3" stroke-width="1.2"/>`).join('')+link(c,'M74 54L86 59M120 72L129 63')+dots(c,[[74,54],[86,59],[120,72],[129,63]])+hollow(c,[[24,26],[62,18],[118,22],[150,40],[28,80],[70,92],[144,92]]),
+  dispersa:c=>`<ellipse cx="85" cy="55" rx="80" ry="50" fill="${c}" fill-opacity=".06" stroke="${c}" stroke-opacity=".5" stroke-dasharray="4 3" stroke-width="1.2"/><circle cx="14" cy="22" r="28" fill="none" stroke="${c}" stroke-opacity=".4" stroke-dasharray="4 3"/><circle cx="150" cy="88" r="28" fill="none" stroke="${c}" stroke-opacity=".4" stroke-dasharray="4 3"/>`+link(c,'M28 64L48 52L46 78Z M100 40L120 56')+`<path d="M28 64L48 52L46 78Z" fill="${c}" fill-opacity=".12"/>`+dots(c,[[28,64],[48,52],[46,78]])+`<g fill="${c}" fill-opacity=".4" stroke="${c}" stroke-width="1.2"><circle cx="100" cy="40" r="4.5"/><circle cx="120" cy="56" r="4.5"/></g>`+hollow(c,[[14,22],[150,88]]),
+  non_valutabile:c=>`<ellipse cx="85" cy="52" rx="55" ry="36" ${RING(c)}/>`+dots(c,[[62,60],[90,46],[112,64]])+`<text x="85" y="104" text-anchor="middle" font-size="16" font-weight="600" fill="${c}">?</text>`
+};
+dash.draw('tipotab',tb=>{
+  const g=dash.data('categorie');
+  tb.replaceChildren(...g.data.map(r=>{
+    const c=color(r.categoria),tr=document.createElement('tr');
+    const cell=(cls,html)=>{const td=document.createElement('td');if(cls)td.className=cls;td.innerHTML=html;tr.append(td);};
+    cell('zn-name',`${LAB[r.categoria]||r.categoria}`);
+    cell('zn-desc',DESC[r.categoria]||'');
+    cell('',`<svg viewBox="0 0 170 110" width="170" height="110" role="img" aria-label="Schema della tipologia ${LAB[r.categoria]}" style="display:block;overflow:visible">${(SCHEMA[r.categoria]||(()=>''))(c)}</svg>`);
+    cell('zn-n',FMT.int(r.n_zone));
+    cell('zn-n',FMT.d1(r.quota_pct)+' %');
+    cell('',`<span class="zn-sw" style="background:${c}" role="img" aria-label="Colore ${c}"></span>${c}`);
+    return tr;
   }));
 });
-
-dash.draw('rules',el=>{
-  const g=dash.data('regole');
-  el.replaceChildren(...g.data.map(r=>{
-    const d=document.createElement('div');d.className='zn-rule';
-    const i=document.createElement('i');i.style.background=color(r.categoria);
-    const b=document.createElement('b');b.textContent=LAB[r.categoria]||r.categoria;
-    const s=document.createElement('span');s.textContent=r.regola;
-    d.append(i,b,s);return d;
-  }));
+dash.draw('tipoleg',el=>{
+  const c='#888';
+  el.innerHTML=`<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="${c}"/></svg>gruppo nel nucleo</span><span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="${c}"/><circle cx="11" cy="11" r="10" fill="none" stroke="${c}" stroke-width="1.2"/></svg>gruppo centrale</span><span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="${c}" fill-opacity=".4" stroke="${c}" stroke-width="1.2"/></svg>vicino ma fuori dai nuclei</span><span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="${c}" stroke-width="1.8"/></svg>gruppo isolato</span><span><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><circle cx="11" cy="7" r="6.5" fill="none" stroke="${c}" stroke-dasharray="3 2" stroke-width="1.2"/></svg>raggio eps</span>`;
 });
 
 dash.draw('hist',el=>{
